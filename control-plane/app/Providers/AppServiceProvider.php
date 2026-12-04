@@ -1,0 +1,69 @@
+<?php
+
+namespace App\Providers;
+
+use App\Services\Knowledge\Contracts\EmbeddingProviderInterface;
+use App\Services\Knowledge\LexicalEmbeddingProvider;
+use App\Services\Knowledge\OpenAiEmbeddingProvider;
+use App\Services\Llm\AnthropicLlmProvider;
+use App\Services\Llm\Contracts\LlmProviderInterface;
+use App\Services\Llm\OpenAiCompatibleLlmProvider;
+use App\Services\Llm\UnconfiguredLlmProvider;
+use App\Support\Integrations;
+use Illuminate\Support\Facades\URL;
+use Illuminate\Support\ServiceProvider;
+
+class AppServiceProvider extends ServiceProvider
+{
+    public function register(): void
+    {
+        $this->app->bind(EmbeddingProviderInterface::class, function () {
+            $dimensions = (int) config('integrations.embedding_dimensions', 1536);
+            $apiKey = (string) config('integrations.openai_api_key', '');
+
+            if (config('integrations.embedding_provider') === 'openai' && !empty($apiKey)) {
+                return new OpenAiEmbeddingProvider(
+                    apiKey: $apiKey,
+                    model: (string) config('integrations.embedding_model', 'text-embedding-3-small'),
+                    dimensions: $dimensions
+                );
+            }
+
+            // Lexical (keyword-hashing) vectors: real deterministic retrieval with no external dependency.
+            return new LexicalEmbeddingProvider(dimensions: $dimensions);
+        });
+
+        $this->app->bind(LlmProviderInterface::class, function () {
+            $apiKey = Integrations::get('llm_api_key');
+            if (!$apiKey) {
+                return new UnconfiguredLlmProvider();
+            }
+
+            $provider = strtolower(Integrations::get('llm_provider', 'openai'));
+            $model = Integrations::get('llm_model');
+
+            return match ($provider) {
+                'anthropic' => new AnthropicLlmProvider(apiKey: $apiKey, model: $model ?: 'claude-sonnet-4-5'),
+                'gemini' => new OpenAiCompatibleLlmProvider(
+                    apiKey: $apiKey,
+                    model: $model ?: 'gemini-2.5-flash',
+                    baseUrl: Integrations::get('llm_base_url', 'https://generativelanguage.googleapis.com/v1beta/openai'),
+                    name: 'gemini'
+                ),
+                default => new OpenAiCompatibleLlmProvider(
+                    apiKey: $apiKey,
+                    model: $model ?: 'gpt-4o-mini',
+                    baseUrl: Integrations::get('llm_base_url', 'https://api.openai.com/v1'),
+                    name: $provider
+                ),
+            };
+        });
+    }
+
+    public function boot(): void
+    {
+        if (str_starts_with((string) config('app.url'), 'https://')) {
+            URL::forceScheme('https');
+        }
+    }
+}
