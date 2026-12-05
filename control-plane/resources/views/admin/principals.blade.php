@@ -147,8 +147,8 @@
             <!-- Quality & Red-Team Evaluation History -->
             <div class="space-y-3">
                 <div>
-                    <h3 class="text-xs font-bold uppercase tracking-wider text-slate-900">Quality Evaluation History (Release Gate: 98% Grounded, 99% Resistant)</h3>
-                    <p class="text-xs text-slate-500 mt-0.5">Automated red-team benchmarks required before launching any live campaign.</p>
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-slate-900">Quality Evaluation History (Optional Release Gate: 98% Grounded, 99% Resistant)</h3>
+                    <p class="text-xs text-slate-500 mt-0.5">Automated red-team benchmarks. Enable strict enforcement in System Settings &gt; Compliance if you want to require a passing run before launch.</p>
                 </div>
 
                 <div tabindex="0" role="region" aria-label="Evaluation runs history" class="overflow-x-auto rounded-xl border border-slate-200 bg-white">

@@ -87,14 +87,17 @@
         $latestRun = $lead?->evalRuns->first();
         $hasVoice = $lead ? $lead->voiceProfiles->contains(fn ($v) => $v->hasValidConsent()) : false;
         $st = \App\Support\Integrations::status();
+        $requireGate = (bool) \App\Models\SystemSetting::get('require_red_team_release_gate', false);
         $steps = [
             ['done' => $st['telephony'], 'label' => "Connect Africa's Talking (username, API key)", 'url' => route('admin.settings')],
             ['done' => $st['voice'], 'label' => 'Connect ElevenLabs voice', 'url' => route('admin.settings')],
             ['done' => $st['ai'], 'label' => 'Connect an AI model (API key)', 'url' => route('admin.settings')],
             ['done' => (bool) $lead, 'label' => 'Register the principal (who the assistant speaks for)', 'url' => route('admin.principals')],
             ['done' => $hasVoice, 'label' => 'Register the consented voice with signed consent', 'url' => route('admin.principals')],
-            ['done' => (bool) ($latestRun?->gate_passed), 'label' => 'Pass the quality gate check', 'url' => route('admin.principals')],
         ];
+        if ($requireGate) {
+            $steps[] = ['done' => (bool) ($latestRun?->gate_passed), 'label' => 'Pass the quality gate check', 'url' => route('admin.principals')];
+        }
         $remaining = collect($steps)->where('done', false)->count();
     @endphp
 

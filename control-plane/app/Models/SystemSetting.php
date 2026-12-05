@@ -278,6 +278,14 @@ class SystemSetting extends Model
                 'label' => 'Automatic DNC Registration on Verbal Opt-Out',
                 'description' => 'If caller utters "stop", "unsubscribe", or "do not call", add number to DNC immediately.',
             ],
+            [
+                'key' => 'require_red_team_release_gate',
+                'value' => '0',
+                'group' => 'compliance',
+                'type' => 'boolean',
+                'label' => 'Require Red-Team Release Gate Before Launch',
+                'description' => 'Optional strict mode: blocks campaign launch until the principal passes the 200-case automated red-team evaluation (98% groundedness, 99% jailbreak resistance).',
+            ],
 
             // 6. Voice Cloning Consent & Security Policy
             [

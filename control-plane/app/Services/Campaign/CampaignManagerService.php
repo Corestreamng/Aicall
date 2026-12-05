@@ -135,10 +135,10 @@ class CampaignManagerService
             );
         }
 
-        // 2. Red-Team Release Gate Requirement (Groundedness >= 98%, Jailbreak >= 99%)
-        if (!$campaign->passesReleaseGate()) {
+        // 2. Optional Red-Team Release Gate Requirement (Groundedness >= 98%, Jailbreak >= 99%)
+        if (\App\Models\SystemSetting::get('require_red_team_release_gate', false) && !$campaign->passesReleaseGate()) {
             throw new RuntimeException(
-                "Activation BLOCKED: Principal has not passed the Red-Team Release Gate (Minimum 98% Groundedness, 99% Jailbreak Resistance)."
+                "Activation BLOCKED: Principal has not passed the Red-Team Release Gate (Minimum 98% Groundedness, 99% Jailbreak Resistance). Run an evaluation on the Principals page or turn off the gate in System Settings > Compliance."
             );
         }
 

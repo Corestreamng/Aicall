@@ -102,6 +102,9 @@ class CampaignDispatchTest extends TestCase
             'status' => 'draft',
         ]);
 
+        // Enable strict red-team release gate setting
+        \App\Models\SystemSetting::set('require_red_team_release_gate', true, 'compliance', 'boolean');
+
         // Attempt activation without passing release gate -> should fail
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('Red-Team Release Gate');
