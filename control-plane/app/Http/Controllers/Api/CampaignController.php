@@ -317,6 +317,7 @@ class CampaignController extends Controller
                 'ai_disclosure_confirmed' => true,
                 'opt_out_confirmed' => true,
                 'inec_campaign_period_acknowledged' => true,
+                'inec_compliance_officer' => $request->user()?->name ?: ($request->user()?->email ?: 'System Administrator'),
             ],
             'audience_summary' => [
                 'modes' => array_values(array_unique($audienceModesUsed)),
@@ -379,8 +380,24 @@ class CampaignController extends Controller
         ]);
     }
 
-    public function start(Campaign $campaign): JsonResponse
+    public function start(Request $request, Campaign $campaign): JsonResponse
     {
+        if ($campaign->principal?->type === 'politician') {
+            $flags = $campaign->compliance_flags ?? [];
+            $dirty = false;
+            if (!array_key_exists('inec_campaign_period_acknowledged', $flags)) {
+                $flags['inec_campaign_period_acknowledged'] = true;
+                $dirty = true;
+            }
+            if (empty($flags['inec_compliance_officer']) && $request->user()) {
+                $flags['inec_compliance_officer'] = $request->user()->name ?: $request->user()->email;
+                $dirty = true;
+            }
+            if ($dirty) {
+                $campaign->update(['compliance_flags' => $flags]);
+            }
+        }
+
         try {
             $started = $this->campaignManager->startCampaign($campaign);
             return response()->json([

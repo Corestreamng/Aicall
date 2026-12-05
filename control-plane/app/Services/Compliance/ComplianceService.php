@@ -305,7 +305,7 @@ class ComplianceService
             return;
         }
 
-        if (!config('compliance.inec.enforce_campaign_window', true)) {
+        if (!config('compliance.inec.enforce_campaign_window', true) || !\App\Models\SystemSetting::get('enforce_inec_campaign_quiet_period', true)) {
             return;
         }
 
