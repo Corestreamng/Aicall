@@ -319,9 +319,8 @@ class VoiceConversationService
     {
         $callback = e(Integrations::voiceCallbackUrl());
 
-        return '<Record finishOnKey="#" maxLength="25" timeout="6" trimSilence="true" playBeep="true" callbackUrl="' . $callback . '">'
-            . $this->speak($call, $text)
-            . '</Record>';
+        return $this->speak($call, $text)
+            . '<Record finishOnKey="#" maxLength="25" timeout="6" trimSilence="true" playBeep="true" callbackUrl="' . $callback . '"/>';
     }
 
     protected function xml(string $actions): string

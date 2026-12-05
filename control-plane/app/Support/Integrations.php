@@ -67,9 +67,18 @@ class Integrations
         return (bool) self::get('llm_api_key');
     }
 
+    public static function publicBaseUrl(): string
+    {
+        if (!app()->runningInConsole() && request()->getHost() && !in_array(request()->getHost(), ['localhost', '127.0.0.1'], true)) {
+            return rtrim(request()->getSchemeAndHttpHost(), '/');
+        }
+
+        return rtrim((string) config('app.url'), '/');
+    }
+
     public static function voiceCallbackUrl(): string
     {
-        $url = rtrim((string) config('app.url'), '/') . '/api/v1/telephony/africastalking/voice';
+        $url = self::publicBaseUrl() . '/api/v1/telephony/africastalking/voice';
         $token = self::get('telephony_webhook_secret');
 
         return $token ? $url . '?token=' . urlencode($token) : $url;
@@ -77,7 +86,7 @@ class Integrations
 
     public static function eventsCallbackUrl(): string
     {
-        $url = rtrim((string) config('app.url'), '/') . '/api/v1/telephony/africastalking/events';
+        $url = self::publicBaseUrl() . '/api/v1/telephony/africastalking/events';
         $token = self::get('telephony_webhook_secret');
 
         return $token ? $url . '?token=' . urlencode($token) : $url;

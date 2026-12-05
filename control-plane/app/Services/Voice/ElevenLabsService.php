@@ -61,7 +61,7 @@ class ElevenLabsService
             $disk->put($path, $this->synthesize($text, $voiceId, $language));
         }
 
-        return $disk->url($path);
+        return Integrations::publicBaseUrl() . '/storage/' . $path;
     }
 
     /** Transcribe caller audio (MP3/WAV bytes) to text. */

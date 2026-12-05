@@ -32,8 +32,22 @@ class AfricasTalkingVoiceController extends Controller
     public function voice(Request $request): Response
     {
         if (!$this->authorized($request)) {
+            Log::warning("Africa's Talking voice callback rejected (invalid webhook token)", [
+                'has_token' => $request->query->has('token'),
+                'sessionId' => $request->input('sessionId'),
+                'direction' => $request->input('direction'),
+            ]);
             return response('Forbidden', 403);
         }
+
+        Log::info("Africa's Talking voice callback received", [
+            'sessionId' => $request->input('sessionId'),
+            'direction' => $request->input('direction'),
+            'isActive' => $request->input('isActive'),
+            'callerNumber' => $request->input('callerNumber'),
+            'destinationNumber' => $request->input('destinationNumber'),
+            'hasRecording' => !empty($request->input('recordingUrl')),
+        ]);
 
         try {
             $xml = $this->conversation->handle($request->all());
@@ -42,7 +56,9 @@ class AfricasTalkingVoiceController extends Controller
             $xml = '<?xml version="1.0" encoding="UTF-8"?><Response><Say voice="woman">We are sorry, the assistant is temporarily unavailable. Please try again later. Goodbye.</Say></Response>';
         }
 
-        return response($xml, 200)->header('Content-Type', 'application/xml');
+        Log::info("Africa's Talking voice XML response", ['xml' => $xml]);
+
+        return response($xml, 200)->header('Content-Type', 'text/xml; charset=UTF-8');
     }
 
     public function events(Request $request): Response
