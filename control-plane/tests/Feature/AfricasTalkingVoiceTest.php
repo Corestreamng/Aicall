@@ -149,5 +149,6 @@ class AfricasTalkingVoiceTest extends TestCase
         SystemSetting::set('telephony_webhook_secret', 's3cret', 'telephony', 'secret');
         $this->post('/api/v1/telephony/africastalking/voice', ['isActive' => '1', 'sessionId' => 'x'])->assertStatus(403);
         $this->post('/api/v1/telephony/africastalking/voice?token=s3cret', ['isActive' => '0', 'sessionId' => 'x'])->assertStatus(200);
+        $this->post('/api/v1/telephony/africastalking/voice/s3cret', ['isActive' => '0', 'sessionId' => 'x'])->assertStatus(200);
     }
 }

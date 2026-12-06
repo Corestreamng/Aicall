@@ -81,7 +81,7 @@ class Integrations
         $url = self::publicBaseUrl() . '/api/v1/telephony/africastalking/voice';
         $token = self::get('telephony_webhook_secret');
 
-        return $token ? $url . '?token=' . urlencode($token) : $url;
+        return $token ? $url . '/' . rawurlencode($token) : $url;
     }
 
     public static function eventsCallbackUrl(): string
@@ -89,7 +89,7 @@ class Integrations
         $url = self::publicBaseUrl() . '/api/v1/telephony/africastalking/events';
         $token = self::get('telephony_webhook_secret');
 
-        return $token ? $url . '?token=' . urlencode($token) : $url;
+        return $token ? $url . '/' . rawurlencode($token) : $url;
     }
 
     /** Readiness overview shown on the dashboard. */

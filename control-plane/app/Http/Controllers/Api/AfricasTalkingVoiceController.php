@@ -22,16 +22,21 @@ class AfricasTalkingVoiceController extends Controller
     ) {
     }
 
-    protected function authorized(Request $request): bool
+    protected function authorized(Request $request, ?string $pathToken = null): bool
     {
         $token = Integrations::get('telephony_webhook_secret');
+        if (!$token) {
+            return true;
+        }
 
-        return !$token || hash_equals($token, (string) $request->query('token', ''));
+        $provided = $pathToken ?? (string) $request->query('token', '');
+
+        return $provided !== '' && hash_equals($token, $provided);
     }
 
-    public function voice(Request $request): Response
+    public function voice(Request $request, ?string $token = null): Response
     {
-        if (!$this->authorized($request)) {
+        if (!$this->authorized($request, $token)) {
             Log::warning("Africa's Talking voice callback rejected (invalid webhook token)", [
                 'has_token' => $request->query->has('token'),
                 'sessionId' => $request->input('sessionId'),
@@ -61,9 +66,9 @@ class AfricasTalkingVoiceController extends Controller
         return response($xml, 200)->header('Content-Type', 'text/xml; charset=UTF-8');
     }
 
-    public function events(Request $request): Response
+    public function events(Request $request, ?string $token = null): Response
     {
-        if (!$this->authorized($request)) {
+        if (!$this->authorized($request, $token)) {
             return response('Forbidden', 403);
         }
 

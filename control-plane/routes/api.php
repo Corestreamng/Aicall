@@ -27,10 +27,10 @@ Route::get('/user', function (Request $request) {
     return $request->user();
 })->middleware('auth:sanctum');
 
-// Public carrier webhooks (Africa's Talking). Optional ?token= shared secret.
+// Public carrier webhooks (Africa's Talking). Optional /{token} path or ?token= shared secret.
 Route::prefix('v1/telephony/africastalking')->group(function () {
-    Route::post('/voice', [AfricasTalkingVoiceController::class, 'voice'])->name('telephony.at.voice');
-    Route::post('/events', [AfricasTalkingVoiceController::class, 'events'])->name('telephony.at.events');
+    Route::post('/voice/{token?}', [AfricasTalkingVoiceController::class, 'voice'])->name('telephony.at.voice');
+    Route::post('/events/{token?}', [AfricasTalkingVoiceController::class, 'events'])->name('telephony.at.events');
 });
 
 // Signed voice-runtime channel (HMAC)
