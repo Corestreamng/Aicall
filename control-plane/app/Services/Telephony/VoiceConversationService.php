@@ -137,6 +137,12 @@ class VoiceConversationService
             $greeting .= ' ' . trim($call->campaign->call_to_action);
         }
 
+        if (!preg_match('/(speak after|beep)/i', $greeting)) {
+            $greeting .= str_ends_with($greeting, '?')
+                ? ' Please speak after the beep.'
+                : ' How can I help you today? Please speak after the beep.';
+        }
+
         CallTurn::create([
             'call_id' => $call->id,
             'turn_number' => 0,
@@ -165,8 +171,11 @@ class VoiceConversationService
         }
 
         if (trim($transcript) === '') {
+            Log::warning("Call #{$call->id} empty transcript from recording", ['recordingUrl' => $recordingUrl]);
             return $this->handleSilence($call);
         }
+
+        Log::info("Call #{$call->id} caller spoke", ['transcript' => $transcript]);
 
         $call->loadMissing(['principal.forbiddenTopics', 'campaign', 'contact']);
 
@@ -320,7 +329,8 @@ class VoiceConversationService
         $callback = e(Integrations::voiceCallbackUrl());
 
         return $this->speak($call, $text)
-            . '<Record finishOnKey="#" maxLength="25" timeout="6" trimSilence="true" playBeep="true" callbackUrl="' . $callback . '"/>';
+            . '<Record finishOnKey="#" maxLength="12" timeout="2" trimSilence="true" playBeep="true" callbackUrl="' . $callback . '"/>'
+            . '<Redirect>' . $callback . '</Redirect>';
     }
 
     protected function xml(string $actions): string
