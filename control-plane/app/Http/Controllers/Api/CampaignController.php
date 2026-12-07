@@ -436,6 +436,52 @@ class CampaignController extends Controller
         ]);
     }
 
+    /**
+     * Immediately rerun an outbound campaign call for a specific recipient number.
+     */
+    public function rerunContact(Request $request, Campaign $campaign, Contact $contact): JsonResponse
+    {
+        $campaignContact = \App\Models\CampaignContact::where('campaign_id', $campaign->id)
+            ->where('contact_id', $contact->id)
+            ->first();
+
+        if (!$campaignContact) {
+            return response()->json([
+                'error' => 'Contact is not attached to this campaign.',
+            ], 404);
+        }
+
+        $isDnc = \App\Models\DncList::where('tenant_id', $contact->tenant_id)
+            ->where('phone', $contact->phone)
+            ->exists();
+
+        if ($isDnc || $contact->consent_status === 'opted_out') {
+            return response()->json([
+                'error' => 'Cannot call an opted-out / Do-Not-Call number.',
+            ], 422);
+        }
+
+        if (!\App\Support\Integrations::africasTalkingReady()) {
+            return response()->json([
+                'error' => "Africa's Talking is not configured. Check System Settings > Telephony.",
+            ], 422);
+        }
+
+        $campaignContact->update([
+            'status' => 'calling',
+            'attempts' => $campaignContact->attempts + 1,
+            'last_attempt_at' => now(),
+            'next_attempt_at' => null,
+        ]);
+
+        \App\Jobs\ExecuteOutboundCallJob::dispatch($campaign, $contact, $campaignContact);
+
+        return response()->json([
+            'message' => "Call queued for {$contact->phone}. Their phone should ring shortly.",
+            'data' => $campaignContact->fresh(),
+        ]);
+    }
+
     public function stats(Campaign $campaign): JsonResponse
     {
         return response()->json([

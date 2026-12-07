@@ -141,8 +141,8 @@ class AfricasTalkingVoiceTest extends TestCase
             'callerNumber' => '+2347080629843', 'destinationNumber' => '+2348031112233',
         ]);
         $this->assertStringContainsString('<Record', $response->getContent());
-        $this->assertStringContainsString('<Redirect>', $response->getContent());
-        $this->assertStringStartsWith($campaign->script_opening . ($campaign->call_to_action ? ' ' . $campaign->call_to_action : ''), $call->turns()->first()->text);
+        $this->assertStringContainsString('terminal="false"', $response->getContent());
+        $this->assertStringStartsWith($campaign->script_opening, $call->turns()->first()->text);
     }
 
     public function test_webhook_token_is_enforced_when_configured(): void

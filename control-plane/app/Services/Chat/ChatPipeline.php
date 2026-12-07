@@ -147,6 +147,10 @@ class ChatPipeline
         );
 
         $retrievalContextString = $retrieval->toContextString();
+        $campaignBriefing = trim((string) ($campaign?->custom_knowledge_text ?? ''));
+        if ($campaignBriefing !== '') {
+            $retrievalContextString .= "\n\nCAMPAIGN BRIEFING:\n" . $campaignBriefing;
+        }
         $usedSourceIds = $retrieval->getUsedSourceIds();
 
         // 4. ANSWER GENERATION (Part M Prompt)
@@ -161,7 +165,8 @@ class ChatPipeline
         $draftResult = $this->generateAnswer($prompts['system_prompt'], $prompts['user_message']);
 
         // Check if unanswerable
-        if (!$draftResult['answerable'] || empty($draftResult['answer']) || !$retrieval->hasResults()) {
+        $hasContext = $retrieval->hasResults() || $campaignBriefing !== '';
+        if (!$draftResult['answerable'] || empty($draftResult['answer']) || !$hasContext) {
             $this->recordUnansweredQuestion($principal, $callerText, $call, $contact);
             $reply = self::DECLINE_FALLBACK;
             $this->logTurn($call, $turnNumber, $callerText, $reply, $usedSourceIds, ['supported' => false], $guardrailEvents);

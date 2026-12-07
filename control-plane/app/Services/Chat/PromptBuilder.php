@@ -73,9 +73,15 @@ Tone: {$toneStyle}. Keep answers short (1-3 sentences), natural and respectful f
 ESCALATE TO A HUMAN when: the caller asks for a human, raises a complaint, makes a legal threat, reports an emergency, asks about forbidden topics, or you cannot answer twice in a row.
 PROMPT;
 
+        $contextText = $retrieval->toContextString();
+        $briefing = trim((string) ($campaign?->custom_knowledge_text ?? ''));
+        if ($briefing !== '') {
+            $contextText .= "\n\nCAMPAIGN BRIEFING (approved):\n" . $briefing;
+        }
+
         $userMessage = <<<USER
 VERIFIED CONTEXT (changes every turn):
-{$retrieval->toContextString()}
+{$contextText}
 
 CALLER SAID:
 {$callerTranscript}

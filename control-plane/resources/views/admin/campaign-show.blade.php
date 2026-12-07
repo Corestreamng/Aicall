@@ -165,12 +165,20 @@
         </div>
     </div>
 
-    <!-- Attached Audience Table -->
+    <!-- Attached Audience & Call History Table -->
     <div class="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-sm space-y-4">
-        <div class="flex items-center justify-between">
-            <h2 class="text-sm font-extrabold text-slate-900 uppercase tracking-wider">Attached Audience List</h2>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+                <h2 class="text-sm font-extrabold text-slate-900 uppercase tracking-wider">Called Numbers &amp; Audience History</h2>
+                <p class="text-xs text-slate-500 mt-0.5">Track every number called, total time spent, and rerun the campaign for any individual number.</p>
+            </div>
             <span class="text-xs text-slate-500 tabular-nums">{{ $campaign->campaignContacts->count() }} recipients</span>
         </div>
+
+        @php
+            $callsByContact = $campaign->calls->groupBy('contact_id');
+            $callsByPhone = $campaign->calls->groupBy(fn ($c) => $c->direction === 'inbound' ? $c->caller_phone : $c->callee_phone);
+        @endphp
 
         <div tabindex="0" role="region" aria-label="Campaign audience records" class="overflow-x-auto rounded-xl border border-slate-200">
             <table class="w-full text-left text-xs text-slate-600">
@@ -182,13 +190,35 @@
                         <th scope="col" class="p-3.5 font-bold">Tags</th>
                         <th scope="col" class="p-3.5 font-bold">Dial Status</th>
                         <th scope="col" class="p-3.5 font-bold">Attempts</th>
+                        <th scope="col" class="p-3.5 font-bold">Time Spent</th>
+                        <th scope="col" class="p-3.5 font-bold text-right">Action</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                     @forelse ($campaign->campaignContacts as $cc)
+                        @php
+                            $contactCalls = $callsByContact->get($cc->contact_id, collect());
+                            if ($contactCalls->isEmpty() && $cc->contact?->phone) {
+                                $contactCalls = $callsByPhone->get($cc->contact->phone, collect());
+                            }
+                            $totalSeconds = (int) $contactCalls->sum('duration');
+                            $latestCall = $contactCalls->sortByDesc('id')->first();
+                            $mins = intdiv($totalSeconds, 60);
+                            $secs = $totalSeconds % 60;
+                            $timeLabel = $totalSeconds > 0
+                                ? ($mins > 0 ? "{$mins}m {$secs}s" : "{$secs}s")
+                                : '0s';
+                            $statusStyle = match ($cc->status) {
+                                'completed' => 'bg-emerald-50 text-emerald-800 border-emerald-200',
+                                'in_progress', 'calling', 'ringing' => 'bg-blue-50 text-blue-800 border-blue-200',
+                                'opted_out' => 'bg-rose-50 text-rose-800 border-rose-200',
+                                'failed', 'busy', 'no_answer' => 'bg-amber-50 text-amber-800 border-amber-200',
+                                default => 'bg-slate-100 text-slate-700 border-slate-200',
+                            };
+                        @endphp
                         <tr class="hover:bg-slate-50/70">
                             <td class="p-3.5 font-bold text-slate-900">{{ $cc->contact?->name ?? 'Recipient #' . $cc->contact_id }}</td>
-                            <td class="p-3.5 font-mono">{{ $cc->contact?->phone }}</td>
+                            <td class="p-3.5 font-mono text-slate-800">{{ $cc->contact?->phone }}</td>
                             <td class="p-3.5">
                                 <div class="flex flex-wrap gap-1">
                                     @foreach ($cc->contact?->tags ?? [] as $t)
@@ -197,14 +227,33 @@
                                 </div>
                             </td>
                             <td class="p-3.5">
-                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 uppercase">
-                                    {{ $cc->status }}
+                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold border uppercase {{ $statusStyle }}">
+                                    {{ str_replace('_', ' ', $cc->status) }}
                                 </span>
                             </td>
-                            <td class="p-3.5 font-mono tabular-nums">{{ $cc->attempts }}</td>
+                            <td class="p-3.5 font-mono tabular-nums">{{ max($cc->attempts, $contactCalls->count()) }}</td>
+                            <td class="p-3.5 font-mono tabular-nums">
+                                <span class="font-bold text-slate-900">{{ $timeLabel }}</span>
+                                @if ($latestCall?->created_at)
+                                    <span class="block text-[10px] text-slate-400 font-sans">{{ $latestCall->created_at->diffForHumans() }}</span>
+                                @endif
+                            </td>
+                            <td class="p-3.5 text-right">
+                                @if ($cc->status === 'opted_out' || $cc->contact?->consent_status === 'opted_out')
+                                    <span class="text-[11px] font-semibold text-rose-600">Opted Out</span>
+                                @else
+                                    <button type="button"
+                                            @click="rerunContact({{ $cc->contact_id }}, '{{ $cc->contact?->phone }}')"
+                                            :disabled="rerunningId === {{ $cc->contact_id }}"
+                                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 disabled:opacity-50 text-white text-[11px] font-bold shadow-xs transition">
+                                        <svg class="w-3.5 h-3.5" :class="rerunningId === {{ $cc->contact_id }} ? 'animate-spin' : ''" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                                        <span x-text="rerunningId === {{ $cc->contact_id }} ? 'Dialing...' : 'Rerun Call'"></span>
+                                    </button>
+                                @endif
+                            </td>
                         </tr>
                     @empty
-                        <tr><td colspan="5" class="p-6 text-center text-slate-500">No contacts attached to this campaign yet.</td></tr>
+                        <tr><td colspan="7" class="p-6 text-center text-slate-500">No contacts attached to this campaign yet.</td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -215,19 +264,33 @@
     <div class="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-sm space-y-4">
         <div class="flex items-center justify-between">
             <div>
-                <h2 class="text-sm font-extrabold text-slate-900 uppercase tracking-wider">Recorded Call Transcripts & Training Logs</h2>
-                <p class="text-xs text-slate-500 mt-0.5">Historical calls and verified Q&A turns archived from this campaign.</p>
+                <h2 class="text-sm font-extrabold text-slate-900 uppercase tracking-wider">Recorded Call Transcripts &amp; Training Logs</h2>
+                <p class="text-xs text-slate-500 mt-0.5">Historical calls and verified Q&amp;A turns archived from this campaign.</p>
             </div>
             <a href="/api/v1/campaigns/{{ $campaign->id }}/training-export" class="text-xs font-bold text-blue-700 hover:text-blue-900">Download JSONL</a>
         </div>
 
-        @forelse ($campaign->calls as $call)
+        @forelse ($campaign->calls->sortByDesc('id') as $call)
+            @php
+                $cMins = intdiv((int) $call->duration, 60);
+                $cSecs = ((int) $call->duration) % 60;
+                $cDur = $cMins > 0 ? "{$cMins}m {$cSecs}s" : "{$cSecs}s";
+            @endphp
             <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-3">
                 <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span class="font-mono font-bold text-slate-900">Call #{{ $call->id }} ({{ $call->callee_phone }})</span>
-                    <span class="text-slate-500">{{ $call->turns->count() }} turns • {{ $call->duration }}s • {{ ucfirst($call->status) }}</span>
+                    <span class="font-mono font-bold text-slate-900">Call #{{ $call->id }} ({{ $call->direction === 'inbound' ? $call->caller_phone : $call->callee_phone }})</span>
+                    <span class="text-slate-500">{{ ucfirst($call->direction) }} &middot; {{ $call->turns->count() }} turns &middot; {{ $cDur }} &middot; {{ ucfirst(str_replace('_', ' ', $call->status)) }}</span>
                 </div>
-                @if ($call->summary)
+                @if ($call->turns->isNotEmpty())
+                    <div class="space-y-1.5 pt-1 border-t border-slate-200/70">
+                        @foreach ($call->turns->sortBy('turn_number') as $turn)
+                            <div class="text-xs leading-relaxed">
+                                <span class="font-bold {{ $turn->speaker === 'caller' ? 'text-slate-900' : 'text-blue-800' }}">{{ $turn->speaker === 'caller' ? 'Caller' : 'AI Assistant' }}:</span>
+                                <span class="text-slate-700">{{ $turn->text }}</span>
+                            </div>
+                        @endforeach
+                    </div>
+                @elseif ($call->summary)
                     <p class="text-xs text-slate-700">{{ $call->summary }}</p>
                 @endif
             </div>
@@ -244,7 +307,33 @@ function campaignDetail(campaignId, initialStatus) {
     return {
         status: initialStatus,
         busy: false,
+        rerunningId: null,
         actionError: '',
+        async rerunContact(contactId, phone) {
+            this.rerunningId = contactId;
+            this.actionError = '';
+            try {
+                const resp = await fetch(`/api/v1/campaigns/${campaignId}/contacts/${contactId}/rerun`, {
+                    method: 'POST',
+                    headers: {
+                        'Accept': 'application/json',
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || ''
+                    }
+                });
+                const data = await resp.json();
+                if (!resp.ok) {
+                    throw new Error(data.error || data.message || 'Could not rerun call.');
+                }
+                window.notify(data.message || `Redialing ${phone} now.`);
+                setTimeout(() => window.location.reload(), 1200);
+            } catch (err) {
+                this.actionError = err.message;
+                window.notify(err.message, 'error');
+            } finally {
+                this.rerunningId = null;
+            }
+        },
         async toggleStatus(action) {
             this.busy = true;
             this.actionError = '';

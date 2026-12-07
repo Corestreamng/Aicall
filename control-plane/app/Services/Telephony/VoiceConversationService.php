@@ -91,7 +91,9 @@ class VoiceConversationService
         $campaign = Campaign::where('status', 'running')
             ->whereIn('direction', ['inbound', 'both'])
             ->latest('id')
-            ->first();
+            ->first()
+            ?? Campaign::where('status', 'running')->latest('id')->first()
+            ?? Campaign::latest('id')->first();
         $principal = $campaign?->principal ?? Principal::where('status', 'active')->first() ?? Principal::first();
 
         if (!$principal) {
@@ -130,7 +132,12 @@ class VoiceConversationService
         if ($call->campaign && $call->campaign->script_opening) {
             $greeting = trim($call->campaign->script_opening);
         } else {
-            $greeting = "Hello, thank you for calling the office of {$principal->name}. I am an AI assistant speaking on their behalf. You can say stop at any time to opt out. How may I help you?";
+            $greeting = "Hello, thank you for calling the office of {$principal->name}. I am an AI assistant speaking on their behalf. You can say stop at any time to opt out.";
+        }
+
+        $briefing = $this->spokenBriefing($call->campaign);
+        if ($briefing !== '' && !str_contains(strtolower($greeting), strtolower(substr($briefing, 0, 40)))) {
+            $greeting .= ' ' . $briefing;
         }
 
         if ($call->direction === 'outbound' && $call->campaign?->call_to_action) {
@@ -140,7 +147,7 @@ class VoiceConversationService
         if (!preg_match('/(speak after|beep)/i', $greeting)) {
             $greeting .= str_ends_with($greeting, '?')
                 ? ' Please speak after the beep.'
-                : ' How can I help you today? Please speak after the beep.';
+                : ' Do you have any questions about this? Please speak after the beep.';
         }
 
         CallTurn::create([
@@ -329,8 +336,45 @@ class VoiceConversationService
         $callback = e(Integrations::voiceCallbackUrl());
 
         return $this->speak($call, $text)
-            . '<Record finishOnKey="#" maxLength="12" timeout="2" trimSilence="true" playBeep="true" callbackUrl="' . $callback . '"/>'
-            . '<Redirect>' . $callback . '</Redirect>';
+            . '<Record finishOnKey="#" maxLength="12" timeout="2" trimSilence="true" playBeep="true" terminal="false" callbackUrl="' . $callback . '"/>';
+    }
+
+    /** Extract a concise, phone-friendly spoken summary (first 2 sentences, <= 340 chars) from campaign briefing/objective. */
+    protected function spokenBriefing(?Campaign $campaign): string
+    {
+        if (!$campaign) {
+            return '';
+        }
+
+        $raw = trim((string) ($campaign->custom_knowledge_text ?: $campaign->objective ?: ''));
+        if ($raw === '') {
+            return '';
+        }
+
+        // Collapse whitespace/newlines and strip markdown bullets
+        $clean = preg_replace('/[\r\n]+/', ' ', $raw);
+        $clean = preg_replace('/\s+[-*•]\s+/', ' ', (string) $clean);
+        $clean = trim((string) preg_replace('/\s{2,}/', ' ', (string) $clean));
+
+        // Take up to the first 2 complete sentences within 340 characters
+        $sentences = preg_split('/(?<=[.!?])\s+/', $clean) ?: [$clean];
+        $summary = '';
+        foreach ($sentences as $sentence) {
+            $candidate = trim($summary === '' ? $sentence : $summary . ' ' . $sentence);
+            if (strlen($candidate) > 340 && $summary !== '') {
+                break;
+            }
+            $summary = $candidate;
+            if (substr_count($summary, '.') + substr_count($summary, '!') + substr_count($summary, '?') >= 2) {
+                break;
+            }
+        }
+
+        if (strlen($summary) > 360) {
+            $summary = rtrim(substr($summary, 0, 357), " ,;:-") . '.';
+        }
+
+        return $summary;
     }
 
     protected function xml(string $actions): string
