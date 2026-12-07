@@ -468,7 +468,7 @@ class CampaignController extends Controller
         }
 
         $campaignContact->update([
-            'status' => 'calling',
+            'status' => 'queued',
             'attempts' => $campaignContact->attempts + 1,
             'last_attempt_at' => now(),
             'next_attempt_at' => null,
