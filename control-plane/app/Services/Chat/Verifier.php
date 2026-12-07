@@ -46,6 +46,9 @@ USER;
             // Clean json markdown fences if present
             $cleaned = preg_replace('/^```(?:json)?\s*|\s*```$/i', '', trim($rawResponse)) ?? '';
             $parsed = json_decode($cleaned, true);
+            if (!is_array($parsed) && preg_match('/\{.*\}/s', $cleaned, $m)) {
+                $parsed = json_decode($m[0], true);
+            }
 
             if (is_array($parsed) && isset($parsed['supported'])) {
                 $isSupported = (bool) $parsed['supported'];

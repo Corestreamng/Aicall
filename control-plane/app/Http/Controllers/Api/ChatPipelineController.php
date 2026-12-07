@@ -33,7 +33,10 @@ class ChatPipelineController extends Controller
         ]);
 
         $principal = Principal::with('forbiddenTopics')->findOrFail($validated['principal_id']);
-        $campaign = !empty($validated['campaign_id']) ? Campaign::find($validated['campaign_id']) : null;
+        $campaign = !empty($validated['campaign_id'])
+            ? Campaign::find($validated['campaign_id'])
+            : ($principal->campaigns()->where('status', 'running')->latest('id')->first()
+                ?? $principal->campaigns()->latest('id')->first());
         $call = !empty($validated['call_id']) ? Call::with('contact')->find($validated['call_id']) : null;
 
         $result = $this->chatPipeline->processTurn(

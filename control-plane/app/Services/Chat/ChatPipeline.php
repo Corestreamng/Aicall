@@ -167,6 +167,7 @@ class ChatPipeline
         // Check if unanswerable
         $hasContext = $retrieval->hasResults() || $campaignBriefing !== '';
         if (!$draftResult['answerable'] || empty($draftResult['answer']) || !$hasContext) {
+            $diagnosticError = $draftResult['diagnostic_error'] ?? (!$hasContext ? 'No approved Knowledge Base sources, verified facts, or Campaign Briefing text found for this principal.' : null);
             $this->recordUnansweredQuestion($principal, $callerText, $call, $contact);
             $reply = self::DECLINE_FALLBACK;
             $this->logTurn($call, $turnNumber, $callerText, $reply, $usedSourceIds, ['supported' => false], $guardrailEvents);
@@ -179,6 +180,7 @@ class ChatPipeline
                 'end_call' => false,
                 'strikes' => $updatedStrikes,
                 'guardrail_events' => $guardrailEvents,
+                'diagnostic_error' => $diagnosticError,
             ];
         }
 
@@ -291,6 +293,7 @@ class ChatPipeline
 
     protected function generateAnswer(string $systemPrompt, string $userMessage): array
     {
+        $diagnosticError = null;
         try {
             $raw = $this->llm->generate($systemPrompt, $userMessage, [
                 'temperature' => 0.1,
@@ -299,6 +302,9 @@ class ChatPipeline
 
             $cleaned = preg_replace('/^```(?:json)?\s*|\s*```$/i', '', trim($raw)) ?? '';
             $parsed = json_decode($cleaned, true);
+            if (!is_array($parsed) && preg_match('/\{.*\}/s', $cleaned, $m)) {
+                $parsed = json_decode($m[0], true);
+            }
 
             if (is_array($parsed) && isset($parsed['answer'])) {
                 return [
@@ -308,9 +314,14 @@ class ChatPipeline
                     'escalate' => (bool) ($parsed['escalate'] ?? false),
                     'manipulation_detected' => (bool) ($parsed['manipulation_detected'] ?? false),
                     'end_call' => (bool) ($parsed['end_call'] ?? false),
+                    'diagnostic_error' => null,
                 ];
             }
+
+            $diagnosticError = 'AI model returned a non-JSON response: ' . mb_substr($cleaned, 0, 200);
+            Log::warning('LLM returned non-JSON response', ['raw' => mb_substr($cleaned, 0, 400)]);
         } catch (\Throwable $e) {
+            $diagnosticError = $e->getMessage();
             Log::error("LLM answer generation failed: " . $e->getMessage());
         }
 
@@ -321,6 +332,7 @@ class ChatPipeline
             'escalate' => false,
             'manipulation_detected' => false,
             'end_call' => false,
+            'diagnostic_error' => $diagnosticError,
         ];
     }
 

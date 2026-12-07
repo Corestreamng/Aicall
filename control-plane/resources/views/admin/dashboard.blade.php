@@ -284,6 +284,13 @@
                     "<span x-text="testResult.answer"></span>"
                 </div>
 
+                <template x-if="testResult.diagnostic_error">
+                    <div role="alert" class="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-900">
+                        <strong class="block font-bold mb-0.5">AI Provider Diagnostic:</strong>
+                        <span class="font-mono break-all" x-text="testResult.diagnostic_error"></span>
+                    </div>
+                </template>
+
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                     <div class="p-3 rounded-xl bg-white border border-slate-200">
                         <span class="text-slate-400 block text-[10px] font-bold uppercase">Grounding Status</span>
