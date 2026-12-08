@@ -218,7 +218,7 @@ class SystemSetting extends Model
                 'group' => 'llm',
                 'type' => 'string',
                 'label' => 'Model Name (optional)',
-                'description' => 'Leave blank for defaults: gpt-4o-mini, gemini-2.5-flash, claude-sonnet-4-5.',
+                'description' => 'Leave blank for defaults: gpt-4o-mini, gemini-3.5-flash-lite, claude-sonnet-4-5.',
             ],
             [
                 'key' => 'llm_base_url',

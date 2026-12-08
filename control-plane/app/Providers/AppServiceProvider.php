@@ -54,7 +54,7 @@ class AppServiceProvider extends ServiceProvider
             if (str_contains($provider, 'gemini') || str_contains($provider, 'google')) {
                 $resolvedModel = ($model !== '' && !str_starts_with($model, 'gpt-') && !str_starts_with($model, 'claude-'))
                     ? $model
-                    : 'gemini-2.5-flash';
+                    : 'gemini-3.5-flash-lite';
 
                 return new OpenAiCompatibleLlmProvider(
                     apiKey: $apiKey,
