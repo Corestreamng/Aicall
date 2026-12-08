@@ -437,6 +437,94 @@ class CampaignController extends Controller
     }
 
     /**
+     * Add a single phone number directly to an existing campaign and optionally dial immediately.
+     */
+    public function addPhone(Request $request, Campaign $campaign): JsonResponse
+    {
+        $validated = $request->validate([
+            'phone' => 'required|string|max:40',
+            'name' => 'nullable|string|max:255',
+            'call_now' => 'nullable|boolean',
+        ]);
+
+        $normalized = $this->importService->normalizePhone($validated['phone']);
+        if (!$normalized) {
+            return response()->json([
+                'error' => 'Invalid phone number format. Use E.164 (e.g. +2348031234567) or Nigerian format (e.g. 08031234567).',
+            ], 422);
+        }
+
+        $tenantId = $campaign->principal->tenant_id;
+
+        $isDnc = \App\Models\DncList::where('tenant_id', $tenantId)
+            ->where('phone', $normalized)
+            ->exists();
+
+        if ($isDnc) {
+            return response()->json([
+                'error' => "Cannot add {$normalized}: number is on the Do-Not-Call list.",
+            ], 422);
+        }
+
+        $contact = Contact::firstOrCreate(
+            ['tenant_id' => $tenantId, 'phone' => $normalized],
+            [
+                'name' => !empty($validated['name']) ? trim($validated['name']) : null,
+                'preferred_language' => $campaign->language ?? 'en',
+                'lawful_basis' => 'consent',
+                'consent_status' => 'granted',
+                'source' => 'campaign_quick_add',
+            ]
+        );
+
+        if ($contact->consent_status === 'opted_out') {
+            return response()->json([
+                'error' => "Cannot add {$normalized}: recipient has opted out.",
+            ], 422);
+        }
+
+        if (!empty($validated['name']) && empty($contact->name)) {
+            $contact->update(['name' => trim($validated['name'])]);
+        }
+
+        $campaignContact = \App\Models\CampaignContact::firstOrCreate(
+            ['campaign_id' => $campaign->id, 'contact_id' => $contact->id],
+            ['status' => 'pending', 'attempts' => 0]
+        );
+
+        $callNow = $request->boolean('call_now', true);
+        $dialingNow = false;
+
+        if ($callNow) {
+            if (!\App\Support\Integrations::africasTalkingReady()) {
+                return response()->json([
+                    'message' => "Added {$normalized} to campaign, but Africa's Talking is not configured yet.",
+                    'dialing_now' => false,
+                    'data' => $campaignContact->fresh(),
+                ]);
+            }
+
+            $campaignContact->update([
+                'status' => 'queued',
+                'attempts' => $campaignContact->attempts + 1,
+                'last_attempt_at' => now(),
+                'next_attempt_at' => null,
+            ]);
+
+            \App\Jobs\ExecuteOutboundCallJob::dispatch($campaign, $contact, $campaignContact);
+            $dialingNow = true;
+        }
+
+        return response()->json([
+            'message' => $dialingNow
+                ? "Added {$normalized} and dialing now."
+                : "Added {$normalized} to campaign audience.",
+            'dialing_now' => $dialingNow,
+            'data' => $campaignContact->fresh(),
+        ], 201);
+    }
+
+    /**
      * Immediately rerun an outbound campaign call for a specific recipient number.
      */
     public function rerunContact(Request $request, Campaign $campaign, Contact $contact): JsonResponse

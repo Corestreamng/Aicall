@@ -167,13 +167,51 @@
 
     <!-- Attached Audience & Call History Table -->
     <div class="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-sm space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
                 <h2 class="text-sm font-extrabold text-slate-900 uppercase tracking-wider">Called Numbers &amp; Audience History</h2>
-                <p class="text-xs text-slate-500 mt-0.5">Track every number called, total time spent, and rerun the campaign for any individual number.</p>
+                <p class="text-xs text-slate-500 mt-0.5">Track every number called, total time spent, add new numbers on the fly, or rerun any individual number.</p>
             </div>
-            <span class="text-xs text-slate-500 tabular-nums">{{ $campaign->campaignContacts->count() }} recipients</span>
+            <div class="flex items-center gap-3">
+                <span class="text-xs text-slate-500 tabular-nums">{{ $campaign->campaignContacts->count() }} recipients</span>
+                <button type="button" @click="showAddPhone = !showAddPhone"
+                        class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold shadow-xs transition">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+                    <span>Add Phone</span>
+                </button>
+            </div>
         </div>
+
+        <!-- Quick Add Phone Panel -->
+        <form x-show="showAddPhone" x-cloak @submit.prevent="addPhoneNumber()"
+              class="p-4 rounded-xl bg-blue-50/60 border border-blue-200/80 space-y-3">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div>
+                    <label for="quick-add-phone" class="block text-[11px] font-bold text-slate-700 mb-1">Phone Number <span class="text-rose-600">*</span></label>
+                    <input id="quick-add-phone" type="tel" x-model="newPhone" required placeholder="+2348031234567 or 08031234567"
+                           class="w-full px-3 py-2 rounded-lg bg-white border border-slate-300 text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600">
+                </div>
+                <div>
+                    <label for="quick-add-name" class="block text-[11px] font-bold text-slate-700 mb-1">Recipient Name (optional)</label>
+                    <input id="quick-add-name" type="text" x-model="newName" placeholder="e.g. Alhaji Musa"
+                           class="w-full px-3 py-2 rounded-lg bg-white border border-slate-300 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600">
+                </div>
+                <div class="flex items-end gap-2">
+                    <button type="submit" :disabled="addingPhone"
+                            class="flex-1 px-4 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 disabled:opacity-50 text-white text-xs font-bold transition">
+                        <span x-text="addingPhone ? 'Adding...' : (callAddedNow ? 'Add & Call Now' : 'Add to List')"></span>
+                    </button>
+                    <button type="button" @click="showAddPhone = false"
+                            class="px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition">
+                        Cancel
+                    </button>
+                </div>
+            </div>
+            <label class="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                <input type="checkbox" x-model="callAddedNow" class="rounded border-slate-300 text-blue-700">
+                <span>Call this number immediately after adding</span>
+            </label>
+        </form>
 
         @php
             $callsByContact = $campaign->calls->groupBy('contact_id');
@@ -308,7 +346,46 @@ function campaignDetail(campaignId, initialStatus) {
         status: initialStatus,
         busy: false,
         rerunningId: null,
+        showAddPhone: false,
+        addingPhone: false,
+        newPhone: '',
+        newName: '',
+        callAddedNow: true,
         actionError: '',
+        async addPhoneNumber() {
+            if (!this.newPhone.trim()) return;
+            this.addingPhone = true;
+            this.actionError = '';
+            try {
+                const resp = await fetch(`/api/v1/campaigns/${campaignId}/add-phone`, {
+                    method: 'POST',
+                    headers: {
+                        'Accept': 'application/json',
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || ''
+                    },
+                    body: JSON.stringify({
+                        phone: this.newPhone.trim(),
+                        name: this.newName.trim() || null,
+                        call_now: this.callAddedNow
+                    })
+                });
+                const data = await resp.json();
+                if (!resp.ok) {
+                    throw new Error(data.error || data.message || 'Could not add phone number.');
+                }
+                window.notify(data.message || 'Phone number added.');
+                this.newPhone = '';
+                this.newName = '';
+                this.showAddPhone = false;
+                setTimeout(() => window.location.reload(), 900);
+            } catch (err) {
+                this.actionError = err.message;
+                window.notify(err.message, 'error');
+            } finally {
+                this.addingPhone = false;
+            }
+        },
         async rerunContact(contactId, phone) {
             this.rerunningId = contactId;
             this.actionError = '';

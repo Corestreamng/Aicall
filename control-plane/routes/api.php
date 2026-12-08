@@ -100,6 +100,7 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function () {
     Route::post('/campaigns/{campaign}/start', [CampaignController::class, 'start']);
     Route::post('/campaigns/{campaign}/pause', [CampaignController::class, 'pause']);
     Route::post('/campaigns/{campaign}/attach-contacts', [CampaignController::class, 'attachContacts']);
+    Route::post('/campaigns/{campaign}/add-phone', [CampaignController::class, 'addPhone']);
     Route::post('/campaigns/{campaign}/contacts/{contact}/rerun', [CampaignController::class, 'rerunContact']);
     Route::get('/campaigns/{campaign}/stats', [CampaignController::class, 'stats']);
     Route::apiResource('campaigns', CampaignController::class);
