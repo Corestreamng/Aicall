@@ -39,24 +39,41 @@ class AppServiceProvider extends ServiceProvider
                 return new UnconfiguredLlmProvider();
             }
 
-            $provider = strtolower(Integrations::get('llm_provider', 'openai'));
-            $model = Integrations::get('llm_model');
+            $provider = strtolower(trim((string) Integrations::get('llm_provider', 'openai')));
+            $model = trim((string) Integrations::get('llm_model', ''));
+            $customBaseUrl = trim((string) Integrations::get('llm_base_url', ''));
 
-            return match ($provider) {
-                'anthropic' => new AnthropicLlmProvider(apiKey: $apiKey, model: $model ?: 'claude-sonnet-4-5'),
-                'gemini' => new OpenAiCompatibleLlmProvider(
+            if (str_contains($provider, 'anthropic') || str_contains($provider, 'claude')) {
+                $resolvedModel = ($model !== '' && !str_starts_with($model, 'gpt-') && !str_starts_with($model, 'gemini-'))
+                    ? $model
+                    : 'claude-sonnet-4-5';
+
+                return new AnthropicLlmProvider(apiKey: $apiKey, model: $resolvedModel);
+            }
+
+            if (str_contains($provider, 'gemini') || str_contains($provider, 'google')) {
+                $resolvedModel = ($model !== '' && !str_starts_with($model, 'gpt-') && !str_starts_with($model, 'claude-'))
+                    ? $model
+                    : 'gemini-2.5-flash';
+
+                return new OpenAiCompatibleLlmProvider(
                     apiKey: $apiKey,
-                    model: $model ?: 'gemini-2.5-flash',
-                    baseUrl: Integrations::get('llm_base_url', 'https://generativelanguage.googleapis.com/v1beta/openai'),
+                    model: $resolvedModel,
+                    baseUrl: $customBaseUrl !== '' ? $customBaseUrl : 'https://generativelanguage.googleapis.com/v1beta/openai',
                     name: 'gemini'
-                ),
-                default => new OpenAiCompatibleLlmProvider(
-                    apiKey: $apiKey,
-                    model: $model ?: 'gpt-4o-mini',
-                    baseUrl: Integrations::get('llm_base_url', 'https://api.openai.com/v1'),
-                    name: $provider
-                ),
-            };
+                );
+            }
+
+            $resolvedModel = ($model !== '' && !str_starts_with($model, 'gemini-') && !str_starts_with($model, 'claude-'))
+                ? $model
+                : 'gpt-4o-mini';
+
+            return new OpenAiCompatibleLlmProvider(
+                apiKey: $apiKey,
+                model: $resolvedModel,
+                baseUrl: $customBaseUrl !== '' ? $customBaseUrl : 'https://api.openai.com/v1',
+                name: $provider ?: 'openai'
+            );
         });
     }
 
